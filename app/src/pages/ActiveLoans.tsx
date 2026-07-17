@@ -1,8 +1,17 @@
-import { useMemo, useState } from "react";
-import { loans, netCommission, fmtMoney } from "@/data/mock";
-import "./ActiveLoans.css";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { useNavigate } from "react-router";
 
-type LoanItem = (typeof loans)[number];
+import {
+  netCommission,
+  fmtMoney,
+} from "@/data/mock";
+import type { Loan } from "@/data/mock";
+
+import "./ActiveLoans.css";
 
 const months = [
   "Jan",
@@ -28,96 +37,244 @@ const activeStatuses = [
   "Docs Signed",
 ];
 
-function formatDate(date?: string | null) {
+function formatDate(
+  date?: string | null,
+) {
   if (!date) {
     return "No date set";
   }
 
-  const parsedDate = new Date(`${date}T00:00:00`);
+  const parsedDate = new Date(
+    `${date}T00:00:00`,
+  );
 
-  if (Number.isNaN(parsedDate.getTime())) {
+  if (
+    Number.isNaN(
+      parsedDate.getTime(),
+    )
+  ) {
     return date;
   }
 
-  return parsedDate.toLocaleDateString("en-CA");
+  return parsedDate.toLocaleDateString(
+    "en-CA",
+  );
 }
 
-function getMonthFromDate(date?: string | null) {
+function getMonthFromDate(
+  date?: string | null,
+) {
   if (!date) {
     return "";
   }
 
-  const parsedDate = new Date(`${date}T00:00:00`);
+  const parsedDate = new Date(
+    `${date}T00:00:00`,
+  );
 
-  if (Number.isNaN(parsedDate.getTime())) {
+  if (
+    Number.isNaN(
+      parsedDate.getTime(),
+    )
+  ) {
     return "";
   }
 
-  return months[parsedDate.getMonth()];
+  return months[
+    parsedDate.getMonth()
+  ];
 }
 
-function getStatusClass(status: string) {
-  return status.toLowerCase().replaceAll(" ", "-");
+function getStatusClass(
+  status: string,
+) {
+  return status
+    .toLowerCase()
+    .replaceAll(" ", "-");
 }
 
 export default function ActiveLoans() {
-  const [searchText, setSearchText] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState("All Types");
-  const [selectedMonth, setSelectedMonth] = useState("All");
-  const [currentPage, setCurrentPage] = useState(1);
+  const navigate = useNavigate();
+
+  const [loans, setLoans] =
+    useState<Loan[]>([]);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState("");
+
+  const [
+    searchText,
+    setSearchText,
+  ] = useState("");
+
+  const [
+    selectedStatus,
+    setSelectedStatus,
+  ] = useState("All Types");
+
+  const [
+    selectedMonth,
+    setSelectedMonth,
+  ] = useState("All");
+
+  const [
+    currentPage,
+    setCurrentPage,
+  ] = useState(1);
 
   const rowsPerPage = 25;
 
-  const filteredLoans = useMemo(() => {
-    const normalizedSearch = searchText.trim().toLowerCase();
+  useEffect(() => {
+    async function loadLoans() {
+      try {
+        setLoading(true);
+        setError("");
 
-    return loans.filter((loan: LoanItem) => {
-      const isActive = activeStatuses.includes(loan.status);
+        const response =
+          await fetch(
+            "http://localhost:5000/api/loans",
+          );
 
-      const matchesSearch =
-        normalizedSearch === "" ||
-        loan.borrower.toLowerCase().includes(normalizedSearch) ||
-        loan.id.toLowerCase().includes(normalizedSearch) ||
-        loan.primaryLO.toLowerCase().includes(normalizedSearch) ||
-        loan.state.toLowerCase().includes(normalizedSearch);
+        if (!response.ok) {
+          throw new Error(
+            "Failed to load active loans.",
+          );
+        }
 
-      const matchesStatus =
-        selectedStatus === "All Types" ||
-        loan.status === selectedStatus;
+        const data: Loan[] =
+          await response.json();
 
-      const loanMonth = getMonthFromDate(
-        loan.fundedDate ||
-          loan.calcCompleted ||
-          loan.payrollProcessed,
+        setLoans(data);
+      } catch (err) {
+        console.error(
+          "Failed to fetch active loans:",
+          err,
+        );
+
+        setError(
+          "Unable to load active loans. Make sure the backend is running.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadLoans();
+  }, []);
+
+  const filteredLoans =
+    useMemo(() => {
+      const normalizedSearch =
+        searchText
+          .trim()
+          .toLowerCase();
+
+      return loans.filter(
+        (loan) => {
+          const isActive =
+            activeStatuses.includes(
+              loan.status,
+            );
+
+          const matchesSearch =
+            normalizedSearch ===
+              "" ||
+            loan.borrower
+              .toLowerCase()
+              .includes(
+                normalizedSearch,
+              ) ||
+            loan.id
+              .toLowerCase()
+              .includes(
+                normalizedSearch,
+              ) ||
+            loan.primaryLO
+              .toLowerCase()
+              .includes(
+                normalizedSearch,
+              ) ||
+            loan.state
+              .toLowerCase()
+              .includes(
+                normalizedSearch,
+              );
+
+          const matchesStatus =
+            selectedStatus ===
+              "All Types" ||
+            loan.status ===
+              selectedStatus;
+
+          const loanMonth =
+            getMonthFromDate(
+              loan.fundedDate ||
+                loan.calcCompleted ||
+                loan.payrollProcessed ||
+                loan.loanExpDate,
+            );
+
+          const matchesMonth =
+            selectedMonth ===
+              "All" ||
+            loanMonth ===
+              selectedMonth;
+
+          return (
+            isActive &&
+            matchesSearch &&
+            matchesStatus &&
+            matchesMonth
+          );
+        },
       );
-
-      const matchesMonth =
-        selectedMonth === "All" || loanMonth === selectedMonth;
-
-      return (
-        isActive &&
-        matchesSearch &&
-        matchesStatus &&
-        matchesMonth
-      );
-    });
-  }, [searchText, selectedStatus, selectedMonth]);
+    }, [
+      loans,
+      searchText,
+      selectedStatus,
+      selectedMonth,
+    ]);
 
   const totalPages = Math.max(
     1,
-    Math.ceil(filteredLoans.length / rowsPerPage),
+    Math.ceil(
+      filteredLoans.length /
+        rowsPerPage,
+    ),
   );
 
-  const displayedLoans = filteredLoans.slice(
-    (currentPage - 1) * rowsPerPage,
-    currentPage * rowsPerPage,
-  );
+  const safeCurrentPage =
+    Math.min(
+      currentPage,
+      totalPages,
+    );
+
+  const displayedLoans =
+    filteredLoans.slice(
+      (safeCurrentPage - 1) *
+        rowsPerPage,
+      safeCurrentPage *
+        rowsPerPage,
+    );
 
   function resetFilters() {
     setSearchText("");
-    setSelectedStatus("All Types");
+    setSelectedStatus(
+      "All Types",
+    );
     setSelectedMonth("All");
     setCurrentPage(1);
+  }
+
+  function openEditLoan(
+    loanId: string,
+  ) {
+    navigate(
+      `/loans/${loanId}/edit`,
+    );
   }
 
   function exportCsv() {
@@ -135,69 +292,138 @@ export default function ActiveLoans() {
       "Net Commission",
     ];
 
-    const rows = filteredLoans.map((loan) => [
-      loan.id,
-      loan.borrower,
-      loan.status,
-      loan.fundedDate || "",
-      loan.calcCompleted || "",
-      loan.payrollProcessed || "",
-      loan.primaryLO,
-      loan.lo2 || "",
-      loan.lo3 || "",
-      loan.state,
-      fmtMoney(netCommission(loan)),
-    ]);
+    const rows =
+      filteredLoans.map(
+        (loan) => [
+          loan.id,
+          loan.borrower,
+          loan.status,
+          loan.fundedDate || "",
+          loan.calcCompleted || "",
+          loan.payrollProcessed ||
+            "",
+          loan.primaryLO,
+          loan.lo2 || "",
+          loan.lo3 || "",
+          loan.state,
+          fmtMoney(
+            netCommission(loan),
+          ),
+        ],
+      );
 
-    const csv = [headers, ...rows]
+    const csv = [
+      headers,
+      ...rows,
+    ]
       .map((row) =>
         row
           .map(
             (value) =>
-              `"${String(value).replaceAll('"', '""')}"`,
+              `"${String(
+                value,
+              ).replaceAll(
+                '"',
+                '""',
+              )}"`,
           )
           .join(","),
       )
       .join("\n");
 
-    const blob = new Blob([csv], {
-      type: "text/csv;charset=utf-8;",
-    });
+    const blob = new Blob(
+      [csv],
+      {
+        type: "text/csv;charset=utf-8;",
+      },
+    );
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+    const url =
+      URL.createObjectURL(blob);
+
+    const link =
+      document.createElement("a");
 
     link.href = url;
-    link.download = "active-loans.csv";
+    link.download =
+      "active-loans.csv";
 
-    document.body.appendChild(link);
+    document.body.appendChild(
+      link,
+    );
+
     link.click();
-    document.body.removeChild(link);
+
+    document.body.removeChild(
+      link,
+    );
 
     URL.revokeObjectURL(url);
+  }
+
+  if (loading) {
+    return (
+      <section className="active-loans-page">
+        <div className="loans-table-container">
+          <div className="empty-results">
+            Loading active
+            loans...
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (error) {
+    return (
+      <section className="active-loans-page">
+        <div className="loans-table-container">
+          <div className="empty-results">
+            {error}
+          </div>
+        </div>
+      </section>
+    );
   }
 
   return (
     <section className="active-loans-page">
       <header className="active-page-header">
         <div>
-          <h1>Active Loans</h1>
-          <p>Loans currently moving through the pipeline.</p>
+          <h1>
+            Active Loans
+          </h1>
+
+          <p>
+            Loans currently
+            moving through the
+            pipeline.
+          </p>
         </div>
 
         <button
           type="button"
           className="export-button"
           onClick={exportCsv}
+          disabled={
+            filteredLoans.length ===
+            0
+          }
         >
-          <span aria-hidden="true">⇩</span>
+          <span aria-hidden="true">
+            ⇩
+          </span>
+
           Export
         </button>
       </header>
 
       <div className="loan-filters">
         <div className="search-wrapper">
-          <span className="search-icon" aria-hidden="true">
+          <span
+            className="search-icon"
+            aria-hidden="true"
+          >
             ⌕
           </span>
 
@@ -206,7 +432,10 @@ export default function ActiveLoans() {
             value={searchText}
             placeholder="Search borrower, LO, ID..."
             onChange={(event) => {
-              setSearchText(event.target.value);
+              setSearchText(
+                event.target.value,
+              );
+
               setCurrentPage(1);
             }}
           />
@@ -216,48 +445,74 @@ export default function ActiveLoans() {
           className="status-select"
           value={selectedStatus}
           onChange={(event) => {
-            setSelectedStatus(event.target.value);
+            setSelectedStatus(
+              event.target.value,
+            );
+
             setCurrentPage(1);
           }}
         >
-          <option value="All Types">All Types</option>
+          <option value="All Types">
+            All Types
+          </option>
 
-          {activeStatuses.map((status) => (
-            <option key={status} value={status}>
-              {status}
-            </option>
-          ))}
+          {activeStatuses.map(
+            (status) => (
+              <option
+                key={status}
+                value={status}
+              >
+                {status}
+              </option>
+            ),
+          )}
         </select>
 
         <div className="month-filter">
           <button
             type="button"
             className={
-              selectedMonth === "All" ? "selected" : ""
+              selectedMonth ===
+              "All"
+                ? "selected"
+                : ""
             }
             onClick={() => {
-              setSelectedMonth("All");
+              setSelectedMonth(
+                "All",
+              );
+
               setCurrentPage(1);
             }}
           >
             All
           </button>
 
-          {months.map((month) => (
-            <button
-              type="button"
-              key={month}
-              className={
-                selectedMonth === month ? "selected" : ""
-              }
-              onClick={() => {
-                setSelectedMonth(month);
-                setCurrentPage(1);
-              }}
-            >
-              {month}
-            </button>
-          ))}
+          {months.map(
+            (month) => (
+              <button
+                type="button"
+                key={month}
+                className={
+                  selectedMonth ===
+                  month
+                    ? "selected"
+                    : ""
+                }
+                onClick={() => {
+                  setSelectedMonth(
+                    month,
+                  );
+
+                  setCurrentPage(
+                    1,
+                  );
+                }}
+              >
+                {month}
+              </button>
+            ),
+          )}
         </div>
 
         <button
@@ -273,157 +528,281 @@ export default function ActiveLoans() {
         <table className="loans-table">
           <thead>
             <tr>
-              <th>Loan ID</th>
-              <th>Borrower</th>
-              <th>Status</th>
-              <th>Funded Date</th>
-              <th>Calc. Completed</th>
-              <th>Payroll Processed</th>
-              <th>Primary LO</th>
-              <th>LO 2</th>
-              <th>LO 3</th>
-              <th>State</th>
-              <th>Net Comm.</th>
+              <th>
+                Loan ID
+              </th>
+
+              <th>
+                Borrower
+              </th>
+
+              <th>
+                Status
+              </th>
+
+              <th>
+                Funded Date
+              </th>
+
+              <th>
+                Calc.
+                Completed
+              </th>
+
+              <th>
+                Payroll
+                Processed
+              </th>
+
+              <th>
+                Primary LO
+              </th>
+
+              <th>
+                LO 2
+              </th>
+
+              <th>
+                LO 3
+              </th>
+
+              <th>
+                State
+              </th>
+
+              <th>
+                Net Comm.
+              </th>
+
               <th className="actions-heading">
-                Details · Notes · Files
+                Details · Notes ·
+                Files
               </th>
             </tr>
           </thead>
 
           <tbody>
-            {displayedLoans.length > 0 ? (
-              displayedLoans.map((loan) => (
-                <tr key={loan.id}>
-                  <td className="loan-id">#{loan.id}</td>
+            {displayedLoans.length >
+            0 ? (
+              displayedLoans.map(
+                (loan) => (
+                  <tr
+                    key={loan.id}
+                    onClick={() =>
+                      openEditLoan(
+                        loan.id,
+                      )
+                    }
+                    style={{
+                      cursor:
+                        "pointer",
+                    }}
+                  >
+                    <td className="loan-id">
+                      #{loan.id}
+                    </td>
 
-                  <td>
-                    <strong className="borrower-name">
-                      {loan.borrower}
-                    </strong>
-                  </td>
-
-                  <td>
-                    <span
-                      className={`status-badge ${getStatusClass(
-                        loan.status,
-                      )}`}
-                    >
-                      <span className="status-dot" />
-                      {loan.status}
-                    </span>
-                  </td>
-
-                  <td className="date-cell">
-                    {formatDate(loan.fundedDate)}
-                  </td>
-
-                  <td>
-                    {loan.calcCompleted ? (
-                      <div className="completed-date">
-                        <span>✓</span>
-                        {formatDate(loan.calcCompleted)}
-                      </div>
-                    ) : (
-                      <div className="empty-date">
-                        <span>◷</span>
-                        No date set
-                      </div>
-                    )}
-                  </td>
-
-                  <td>
-                    {loan.payrollProcessed ? (
-                      <div className="completed-date">
-                        <span>✓</span>
-                        {formatDate(loan.payrollProcessed)}
-                      </div>
-                    ) : (
-                      <div className="empty-date">
-                        <span>◷</span>
-                        No date set
-                      </div>
-                    )}
-                  </td>
-
-                  <td>
-                    <strong>{loan.primaryLO}</strong>
-                  </td>
-
-                  <td>
-                    {loan.lo2 ? (
-                      <span>{loan.lo2}</span>
-                    ) : (
-                      <em className="unassigned">
-                        No LO assigned
-                      </em>
-                    )}
-                  </td>
-
-                  <td>
-                    {loan.lo3 ? (
-                      <span>{loan.lo3}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="add-lo-button"
-                        aria-label={`Add third loan officer for ${loan.borrower}`}
-                      >
-                        +
-                      </button>
-                    )}
-                  </td>
-
-                  <td>
-                    <span className="state-badge">
-                      {loan.state}
-                    </span>
-                  </td>
-
-                  <td className="commission">
-                    {fmtMoney(netCommission(loan))}
-                  </td>
-
-                  <td>
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        title="View details"
-                        aria-label="View details"
-                      >
-                        ☷
-                      </button>
-
-                      <button
-                        type="button"
-                        className={
-                          loan.hasNotes ? "has-update" : ""
+                    <td>
+                      <strong className="borrower-name">
+                        {
+                          loan.borrower
                         }
-                        title="View notes"
-                        aria-label="View notes"
-                      >
-                        ▧
-                      </button>
+                      </strong>
+                    </td>
 
-                      <button
-                        type="button"
-                        className={
-                          loan.filesCount > 0
-                            ? "has-update"
-                            : ""
-                        }
-                        title={`${loan.filesCount} files`}
-                        aria-label={`${loan.filesCount} files`}
+                    <td>
+                      <span
+                        className={`status-badge ${getStatusClass(
+                          loan.status,
+                        )}`}
                       >
-                        ▱
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                        <span className="status-dot" />
+
+                        {
+                          loan.status
+                        }
+                      </span>
+                    </td>
+
+                    <td className="date-cell">
+                      {formatDate(
+                        loan.fundedDate,
+                      )}
+                    </td>
+
+                    <td>
+                      {loan.calcCompleted ? (
+                        <div className="completed-date">
+                          <span>
+                            ✓
+                          </span>
+
+                          {formatDate(
+                            loan.calcCompleted,
+                          )}
+                        </div>
+                      ) : (
+                        <div className="empty-date">
+                          <span>
+                            ◷
+                          </span>
+
+                          No date set
+                        </div>
+                      )}
+                    </td>
+
+                    <td>
+                      {loan.payrollProcessed ? (
+                        <div className="completed-date">
+                          <span>
+                            ✓
+                          </span>
+
+                          {formatDate(
+                            loan.payrollProcessed,
+                          )}
+                        </div>
+                      ) : (
+                        <div className="empty-date">
+                          <span>
+                            ◷
+                          </span>
+
+                          No date set
+                        </div>
+                      )}
+                    </td>
+
+                    <td>
+                      <strong>
+                        {
+                          loan.primaryLO
+                        }
+                      </strong>
+                    </td>
+
+                    <td>
+                      {loan.lo2 ? (
+                        <span>
+                          {loan.lo2}
+                        </span>
+                      ) : (
+                        <em className="unassigned">
+                          No LO
+                          assigned
+                        </em>
+                      )}
+                    </td>
+
+                    <td>
+                      {loan.lo3 ? (
+                        <span>
+                          {loan.lo3}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="add-lo-button"
+                          aria-label={`Add third loan officer for ${loan.borrower}`}
+                          onClick={(
+                            event,
+                          ) => {
+                            event.stopPropagation();
+
+                            openEditLoan(
+                              loan.id,
+                            );
+                          }}
+                        >
+                          +
+                        </button>
+                      )}
+                    </td>
+
+                    <td>
+                      <span className="state-badge">
+                        {loan.state}
+                      </span>
+                    </td>
+
+                    <td className="commission">
+                      {fmtMoney(
+                        netCommission(
+                          loan,
+                        ),
+                      )}
+                    </td>
+
+                    <td>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          title="Edit loan"
+                          aria-label="Edit loan"
+                          onClick={(
+                            event,
+                          ) => {
+                            event.stopPropagation();
+
+                            openEditLoan(
+                              loan.id,
+                            );
+                          }}
+                        >
+                          ☷
+                        </button>
+
+                        <button
+                          type="button"
+                          className={
+                            loan.hasNotes
+                              ? "has-update"
+                              : ""
+                          }
+                          title="View notes"
+                          aria-label="View notes"
+                          onClick={(
+                            event,
+                          ) => {
+                            event.stopPropagation();
+                          }}
+                        >
+                          ▧
+                        </button>
+
+                        <button
+                          type="button"
+                          className={
+                            loan.filesCount >
+                            0
+                              ? "has-update"
+                              : ""
+                          }
+                          title={`${loan.filesCount} files`}
+                          aria-label={`${loan.filesCount} files`}
+                          onClick={(
+                            event,
+                          ) => {
+                            event.stopPropagation();
+                          }}
+                        >
+                          ▱
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ),
+              )
             ) : (
               <tr>
-                <td className="empty-results" colSpan={12}>
-                  No active loans match your filters.
+                <td
+                  className="empty-results"
+                  colSpan={12}
+                >
+                  No active loans
+                  match your
+                  filters.
                 </td>
               </tr>
             )}
@@ -434,24 +813,39 @@ export default function ActiveLoans() {
       <footer className="table-footer">
         <span>
           Showing{" "}
-          {filteredLoans.length === 0
+          {filteredLoans.length ===
+          0
             ? 0
-            : (currentPage - 1) * rowsPerPage + 1}
+            : (safeCurrentPage -
+                1) *
+                rowsPerPage +
+              1}
           –
           {Math.min(
-            currentPage * rowsPerPage,
+            safeCurrentPage *
+              rowsPerPage,
             filteredLoans.length,
           )}{" "}
-          of {filteredLoans.length}
+          of{" "}
+          {
+            filteredLoans.length
+          }
         </span>
 
         <div className="pagination">
           <button
             type="button"
-            disabled={currentPage === 1}
+            disabled={
+              safeCurrentPage ===
+              1
+            }
             onClick={() =>
-              setCurrentPage((page) =>
-                Math.max(1, page - 1),
+              setCurrentPage(
+                (page) =>
+                  Math.max(
+                    1,
+                    page - 1,
+                  ),
               )
             }
           >
@@ -459,16 +853,29 @@ export default function ActiveLoans() {
           </button>
 
           {Array.from(
-            { length: Math.min(totalPages, 5) },
-            (_, index) => index + 1,
+            {
+              length: Math.min(
+                totalPages,
+                5,
+              ),
+            },
+            (_, index) =>
+              index + 1,
           ).map((page) => (
             <button
               type="button"
               key={page}
               className={
-                currentPage === page ? "current-page" : ""
+                safeCurrentPage ===
+                page
+                  ? "current-page"
+                  : ""
               }
-              onClick={() => setCurrentPage(page)}
+              onClick={() =>
+                setCurrentPage(
+                  page,
+                )
+              }
             >
               {page}
             </button>
@@ -476,10 +883,17 @@ export default function ActiveLoans() {
 
           <button
             type="button"
-            disabled={currentPage === totalPages}
+            disabled={
+              safeCurrentPage ===
+              totalPages
+            }
             onClick={() =>
-              setCurrentPage((page) =>
-                Math.min(totalPages, page + 1),
+              setCurrentPage(
+                (page) =>
+                  Math.min(
+                    totalPages,
+                    page + 1,
+                  ),
               )
             }
           >
