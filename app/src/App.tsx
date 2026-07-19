@@ -1,13 +1,16 @@
 import {
-  Routes,
-  Route,
   Navigate,
-} from "react-router";
+  Route,
+  Routes,
+} from "react-router-dom";
 
 import { WorkspaceProvider } from "./state/workspace";
+import { AuthProvider } from "./state/AuthContext";
 
 import AppShell from "./components/AppShell";
+import ProtectedRoute from "./components/ProtectedRoute";
 
+import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import ActiveLoans from "./pages/ActiveLoans";
 import FundedLoans from "./pages/FundedLoans";
@@ -19,48 +22,59 @@ import KnowledgeBase from "./pages/KnowledgeBase";
 
 export default function App() {
   return (
-    <WorkspaceProvider>
-      <Routes>
-        <Route element={<AppShell />}>
+    <AuthProvider>
+      <WorkspaceProvider>
+        <Routes>
+          {/* Public login page */}
           <Route
-            path="/"
-            element={<Dashboard />}
+            path="/login"
+            element={<Login />}
           />
 
-          <Route
-            path="/active"
-            element={<ActiveLoans />}
-          />
+          {/* Protected website pages */}
+          <Route element={<ProtectedRoute />}>
+            <Route element={<AppShell />}>
+              <Route
+                path="/"
+                element={<Dashboard />}
+              />
 
-          <Route
-            path="/funded"
-            element={<FundedLoans />}
-          />
+              <Route
+                path="/active"
+                element={<ActiveLoans />}
+              />
 
-          <Route
-            path="/archived"
-            element={<ArchivedLoans />}
-          />
+              <Route
+                path="/funded"
+                element={<FundedLoans />}
+              />
 
-          <Route
-            path="/loans/new"
-            element={<AddLoan />}
-          />
+              <Route
+                path="/archived"
+                element={<ArchivedLoans />}
+              />
 
-          <Route
-            path="/loans/:id/edit"
-            element={<EditLoan />}
-          />
+              <Route
+                path="/loans/new"
+                element={<AddLoan />}
+              />
 
-          <Route
-            path="/users"
-            element={<Users />}
-          />
+              <Route
+                path="/loans/:id/edit"
+                element={<EditLoan />}
+              />
 
-          <Route
-            path="/knowledge-base"
-            element={<KnowledgeBase />}
-          />
+              <Route
+                path="/users"
+                element={<Users />}
+              />
+
+              <Route
+                path="/knowledge-base"
+                element={<KnowledgeBase />}
+              />
+            </Route>
+          </Route>
 
           <Route
             path="*"
@@ -71,8 +85,8 @@ export default function App() {
               />
             }
           />
-        </Route>
-      </Routes>
-    </WorkspaceProvider>
+        </Routes>
+      </WorkspaceProvider>
+    </AuthProvider>
   );
 }
